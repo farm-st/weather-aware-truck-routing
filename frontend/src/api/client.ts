@@ -1,8 +1,17 @@
+import { fetchRequestedWeather, mergeWeather, searchPlacesDirect, type SuppliedWeather, type WeatherRequest } from './openMeteo';
 import type { HeatmapResponse, LngLat, Place, PlanRequest, PlanResponse } from './types';
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '');
 
-export class ApiError extends Error {}
+export class ApiError extends Error {
+  readonly status: number;
+  readonly body: unknown;
+  constructor(message: string, status: number, body: unknown) {
+    super(message);
+    this.status = status;
+    this.body = body;
+  }
+}
 
 /** Turn DRF validation errors ({field: [msg]}) or {detail} into one readable message. */
 function describeError(body: unknown, status: number): string {
@@ -26,20 +35,46 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
       headers: { 'Content-Type': 'application/json', ...init.headers },
     });
   } catch (err) {
-    if ((err as Error).name === 'AbortError') throw err;
-    throw new ApiError('Network error: is the API running?');
+    if ((err as Error).name === 'AbortError' || init.signal?.aborted) throw err;
+    throw new ApiError('Network error: is the API running?', 0, null);
   }
   const body = await response.json().catch(() => null);
-  if (!response.ok) throw new ApiError(describeError(body, response.status));
+  if (!response.ok) throw new ApiError(describeError(body, response.status), response.status, body);
   return body as T;
 }
 
-export function searchPlaces(query: string, signal?: AbortSignal): Promise<Place[]> {
-  return request<{ results: Place[] }>(`/api/geocode?q=${encodeURIComponent(query)}`, { signal }).then((r) => r.results);
+const MAX_WEATHER_ROUNDS = 3;
+
+/**
+ * POST with automatic client-side weather fallback: if the server answers
+ * 409 `weather_required`, fetch the listed forecasts in the browser and retry
+ * with them attached (see api/openMeteo.ts).
+ */
+async function postWithWeather<T>(path: string, payload: object, signal?: AbortSignal): Promise<T> {
+  let weather: SuppliedWeather | undefined;
+  for (let round = 0; ; round++) {
+    try {
+      return await request<T>(path, { method: 'POST', body: JSON.stringify(weather ? { ...payload, weather } : payload), signal });
+    } catch (err) {
+      const body = err instanceof ApiError ? (err.body as { code?: string; weather_request?: WeatherRequest } | null) : null;
+      if (body?.code !== 'weather_required' || !body.weather_request || round >= MAX_WEATHER_ROUNDS) throw err;
+      weather = mergeWeather(weather, await fetchRequestedWeather(body.weather_request, signal));
+    }
+  }
+}
+
+export async function searchPlaces(query: string, signal?: AbortSignal): Promise<Place[]> {
+  try {
+    const { results } = await request<{ results: Place[] }>(`/api/geocode?q=${encodeURIComponent(query)}`, { signal });
+    if (results.length) return results;
+  } catch (err) {
+    if (signal?.aborted) throw err;
+  }
+  return searchPlacesDirect(query, signal); // geocoder unreachable from the server: ask directly
 }
 
 export function planTrip(body: PlanRequest, signal?: AbortSignal): Promise<PlanResponse> {
-  return request<PlanResponse>('/api/plan', { method: 'POST', body: JSON.stringify(body), signal });
+  return postWithWeather<PlanResponse>('/api/plan', body, signal);
 }
 
 /** Thin the route geometry: the corridor grid only needs ~1 point per mile. */
@@ -50,9 +85,5 @@ function thin(path: LngLat[], maxPoints = 1500): LngLat[] {
 }
 
 export function fetchHeatmap(paths: LngLat[][], departure: string, loadWeightLb: number, signal?: AbortSignal): Promise<HeatmapResponse> {
-  return request<HeatmapResponse>('/api/heatmap', {
-    method: 'POST',
-    body: JSON.stringify({ paths: paths.map((p) => thin(p)), departure, load_weight_lb: loadWeightLb }),
-    signal,
-  });
+  return postWithWeather<HeatmapResponse>('/api/heatmap', { paths: paths.map((p) => thin(p)), departure, load_weight_lb: loadWeightLb }, signal);
 }
