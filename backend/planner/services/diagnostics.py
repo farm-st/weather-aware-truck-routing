@@ -55,6 +55,8 @@ def _probe(url: str) -> dict:
     try:
         response = requests.get(url, timeout=HTTP_TIMEOUT_S, headers={"User-Agent": settings.HTTP_USER_AGENT})
         result["http"] = {"status": response.status_code, "ms": round((time.perf_counter() - start) * 1000)}
+        if response.status_code != 200:
+            result["http"]["body"] = response.text[:300]
     except requests.RequestException as exc:
         result["http"] = {"error": f"{type(exc).__name__}: {exc}"[:300]}
     return result

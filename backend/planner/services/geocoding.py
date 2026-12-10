@@ -31,7 +31,8 @@ def _photon(query: str, limit: int) -> list[dict]:
     data = get_json(
         settings.GEOCODING["PHOTON_URL"],
         {"q": query, "limit": limit, "lang": "en", "lat": US_CENTER[0], "lon": US_CENTER[1]},
-        timeout=8,
+        timeout=5,
+        retry=False,  # type-ahead: fall back to Nominatim quickly instead of retrying
     )
     results = []
     for f in data.get("features", []):
@@ -41,7 +42,7 @@ def _photon(query: str, limit: int) -> list[dict]:
 
 
 def _nominatim(query: str, limit: int) -> list[dict]:
-    data = get_json(settings.GEOCODING["NOMINATIM_URL"], {"q": query, "format": "jsonv2", "limit": limit}, timeout=8)
+    data = get_json(settings.GEOCODING["NOMINATIM_URL"], {"q": query, "format": "jsonv2", "limit": limit}, timeout=6, retry=False)
     return [{"label": d["display_name"], "lat": float(d["lat"]), "lon": float(d["lon"])} for d in data]
 
 

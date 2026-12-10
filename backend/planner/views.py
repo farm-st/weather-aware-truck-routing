@@ -9,7 +9,7 @@ from .serializers import HeatmapRequestSerializer, PlanRequestSerializer
 from .services.diagnostics import probe_upstreams
 from .services.geocoding import search_places
 from .services.heatmap import build_heatmap
-from .services.http import UpstreamError
+from .services.http import RateLimitedError, UpstreamError
 from .services.planner import TripRequest, plan_trip
 
 logger = logging.getLogger(__name__)
@@ -17,6 +17,8 @@ logger = logging.getLogger(__name__)
 
 def upstream_error(exc: UpstreamError) -> Response:
     logger.warning("Upstream failure: %s", exc)
+    if isinstance(exc, RateLimitedError):
+        return Response({"detail": f"A data provider is temporarily rate limiting this server ({exc}). Please retry in a minute."}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
     return Response({"detail": str(exc)}, status=status.HTTP_502_BAD_GATEWAY)
 
 

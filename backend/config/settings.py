@@ -115,7 +115,9 @@ WEATHER = {
     "CACHE_SECONDS": int(os.environ.get("WEATHER_CACHE_SECONDS", "1800")),
 }
 HTTP_USER_AGENT = os.environ.get("HTTP_USER_AGENT", "weather-aware-truck-routing/1.0")
-HTTP_TIMEOUT_SECONDS = float(os.environ.get("HTTP_TIMEOUT_SECONDS", "25"))
+HTTP_TIMEOUT_SECONDS = float(os.environ.get("HTTP_TIMEOUT_SECONDS", "20"))  # read timeout
+HTTP_CONNECT_TIMEOUT_SECONDS = float(os.environ.get("HTTP_CONNECT_TIMEOUT_SECONDS", "5"))
+HTTP_IPV4_ONLY = env_bool("HTTP_IPV4_ONLY", True)
 
 LOGGING = {
     "version": 1,
