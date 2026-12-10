@@ -1,0 +1,111 @@
+html, body, #root { height: 100%; }
+body { -webkit-font-smoothing: antialiased; }
+
+/* Slim scrollbars inside the floating panel */
+.thin-scroll { scrollbar-width: thin; scrollbar-color: rgba(11, 37, 51, 0.2) transparent; }
+.thin-scroll::-webkit-scrollbar { width: 8px; }
+.thin-scroll::-webkit-scrollbar-thumb { background: rgba(11, 37, 51, 0.18); border-radius: 8px; border: 2px solid transparent; background-clip: padding-box; }
+
+/* ---- MapLibre chrome ------------------------------------------------------- */
+.maplibregl-ctrl-group {
+  border-radius: 12px !important;
+  overflow: hidden;
+  box-shadow: 0 6px 20px rgba(8, 37, 51, 0.16) !important;
+}
+.maplibregl-ctrl-scale { border-radius: 4px; background: rgba(255, 255, 255, 0.8); }
+
+/* ---- Popups ---------------------------------------------------------------- */
+.maplibregl-popup { animation: popup-in 180ms ease-out; }
+.maplibregl-popup-content {
+  padding: 12px 14px;
+  border-radius: 14px;
+  box-shadow: 0 14px 40px rgba(8, 37, 51, 0.22);
+  font-family: inherit;
+}
+.maplibregl-popup-close-button { font-size: 18px; right: 6px; top: 4px; color: #8a97a3; }
+.hover-popup { animation: none; }
+.hover-popup .maplibregl-popup-content {
+  padding: 8px 10px; pointer-events: none;
+  background: rgba(255, 255, 255, 0.92); backdrop-filter: blur(8px);
+}
+.hover-popup .maplibregl-popup-tip { display: none; }
+@keyframes popup-in { from { opacity: 0; } to { opacity: 1; } }
+
+.popup { font-size: 12px; color: #0b2533; min-width: 200px; }
+.popup-compact { min-width: 150px; }
+.popup-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 2px; padding-right: 14px; }
+.popup-compact .popup-head { padding-right: 0; }
+.popup-title { font-weight: 800; font-size: 13px; font-family: "Plus Jakarta Sans Variable", "Inter Variable", sans-serif; }
+.popup-sub { color: #5a6b78; margin-bottom: 8px; }
+.popup-drivers { background: #fff1f2; border-left: 3px solid #d62839; padding: 4px 8px; margin: 4px 0 8px; border-radius: 6px; font-weight: 600; }
+.popup-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.popup-table td { padding: 3px 0; border-top: 1px solid #f0f3f5; }
+.popup-table tr:first-child td { border-top: none; }
+.popup-table td:first-child { color: #5a6b78; padding-right: 12px; width: 1%; white-space: nowrap; }
+.popup-table tr.hl td { font-weight: 800; }
+.popup-foot { color: #8a97a3; font-size: 11px; margin-top: 8px; }
+.muted { color: #8a97a3; }
+.risk-badge { font-size: 11px; font-weight: 800; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+
+/* ---- Markers ------------------------------------------------------------------
+   MapLibre writes `transform` on the outer marker element; visuals/animations
+   live on the *-inner element. */
+
+.endpoint-marker-inner {
+  position: relative; width: 18px; height: 18px; border-radius: 50%;
+  border: 3px solid #fff; box-shadow: 0 2px 8px rgba(0, 0, 0, .35);
+  animation: drop-in 500ms cubic-bezier(.34, 1.56, .64, 1) both;
+}
+.endpoint-origin .endpoint-marker-inner { background: #0a5a78; }
+.endpoint-origin .endpoint-marker-inner::after {
+  content: ""; position: absolute; inset: -3px; border-radius: 50%;
+  border: 2px solid #0a5a78; animation: pulse-ring 2s ease-out infinite;
+}
+.endpoint-destination .endpoint-marker-inner { background: #d62839; border-radius: 6px; }
+
+.route-label { cursor: pointer; }
+.route-label-inner {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 4px 10px 4px 4px; border-radius: 999px;
+  background: rgba(255, 255, 255, 0.95); color: #0b2533; border: 2px solid var(--route-color);
+  font: 700 12px/1.2 "Inter Variable", system-ui, sans-serif; white-space: nowrap;
+  box-shadow: 0 6px 18px rgba(8, 37, 51, 0.22);
+  animation: pop-in 480ms cubic-bezier(.34, 1.56, .64, 1) both;
+  transition: background-color 200ms ease, color 200ms ease, box-shadow 200ms ease, scale 200ms ease;
+  outline: none;
+}
+.route-label-inner:hover, .route-label-inner:focus-visible { box-shadow: 0 10px 24px rgba(8, 37, 51, 0.3); scale: 1.05; }
+.route-label.selected { z-index: 2; }
+.route-label.selected .route-label-inner { background: var(--route-color); color: #fff; }
+.route-label-id {
+  display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%;
+  background: var(--route-color); color: #fff; font-weight: 800;
+}
+.route-label.selected .route-label-id { background: #fff; color: var(--route-color); }
+.route-label-dot { width: 9px; height: 9px; border-radius: 50%; box-shadow: 0 0 0 2px #fff; }
+.route-label-star { color: #fbbf24; font-size: 14px; text-shadow: 0 1px 2px rgba(0,0,0,.2); }
+
+.truck-marker { pointer-events: none; }
+.truck-marker-inner {
+  position: relative; display: flex; align-items: center; gap: 3px; padding: 3px 6px 3px 5px;
+  border-radius: 8px; background: #fff; color: var(--route-color);
+  border: 1.5px solid var(--route-color); font: 800 10px/1 system-ui, sans-serif;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, .3); opacity: 0.8;
+  transition: opacity 200ms ease, background-color 200ms ease, color 200ms ease;
+}
+.truck-marker.selected { z-index: 3; }
+.truck-marker.selected .truck-marker-inner { background: var(--route-color); color: #fff; opacity: 1; }
+.truck-marker.selected .truck-marker-inner::after {
+  content: ""; position: absolute; inset: -2px; border-radius: 9px;
+  border: 2px solid var(--route-color); animation: pulse-ring 1.8s ease-out infinite;
+}
+.truck-marker.arrived .truck-marker-inner { opacity: 0.45; }
+
+@keyframes pop-in { from { opacity: 0; scale: 0.6; translate: 0 8px; } to { opacity: 1; scale: 1; translate: 0 0; } }
+@keyframes drop-in { from { opacity: 0; translate: 0 -14px; } to { opacity: 1; translate: 0 0; } }
+@keyframes pulse-ring { from { opacity: 0.7; scale: 1; } to { opacity: 0; scale: 1.9; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .route-label-inner, .endpoint-marker-inner, .maplibregl-popup { animation: none; }
+  .endpoint-origin .endpoint-marker-inner::after, .truck-marker.selected .truck-marker-inner::after { animation: none; display: none; }
+}
