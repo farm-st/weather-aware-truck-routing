@@ -20,5 +20,6 @@ COPY --from=frontend /app/frontend/dist ./frontend_dist
 RUN useradd --create-home appuser
 USER appuser
 EXPOSE 8000
-# Threads matter more than processes here: requests mostly wait on upstream APIs.
-CMD gunicorn config.wsgi:application --bind 0.0.0.0:${PORT:-8000} --workers ${WEB_CONCURRENCY:-2} --threads 8 --timeout 120 --access-logfile -
+# One process (many threads): requests mostly wait on upstream APIs, and a single
+# process shares the in-memory route/forecast cache. Set REDIS_URL to scale out.
+CMD gunicorn config.wsgi:application --bind 0.0.0.0:${PORT:-8000} --workers ${WEB_CONCURRENCY:-1} --threads 8 --timeout 120 --access-logfile -
