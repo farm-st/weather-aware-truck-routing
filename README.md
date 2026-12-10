@@ -129,14 +129,15 @@ explains the decision by naming the first criterion that separates the winner fr
 
 | Method | Path | Body / query | Returns |
 |---|---|---|---|
-| GET | `/api/health` | – | `{status: "ok"}` |
+| GET | `/api/health` | `?deep=1` for upstream connectivity probes | `{status: "ok"}` |
 | GET | `/api/geocode` | `?q=dallas` | `{results: [{label, lat, lon}]}` |
 | POST | `/api/plan` | `{origin:{lat,lon,label}, destination, departure (ISO 8601), load_weight_lb, interval_miles: 10\|25\|50}` | routes (geometry, per-vertex time, risk segments, checkpoints with weather + risk), recommendation, warnings |
 | POST | `/api/heatmap` | `{paths: [[[lon,lat],…]], departure, load_weight_lb}` | `{start, hours: 49, grid_step_deg, cells, wind, rain, snow, risk}` |
 
 Validation: departure must be between 3 hours ago and 5 days ahead (keeps the 48 h heatmap inside the forecast),
 load must be 0–120,000 lb, and origin and destination must be at least 1 mile apart. Upstream failures return `502`
-with a readable message.
+(or `503` when rate limited) with a readable message. `409 weather_required` asks the client to supply forecasts
+(see *Reliability on free hosting*).
 
 ## Running locally
 
@@ -159,7 +160,7 @@ npm run dev
 Tests and checks:
 
 ```bash
-cd backend  && python -m pytest          # 85 tests: risk table edges, load rules, ETA/miles math,
+cd backend  && python -m pytest          # 89 tests: risk table edges, load rules, ETA/miles math,
                                           # weather interpolation + caching, ranking, routing, API
 cd frontend && npm run lint && npm run build
 ```
@@ -174,6 +175,24 @@ immutably) behind Gunicorn, so it runs as **one service**.
 - **Render:** create a new *Blueprint* from this repo; `render.yaml` sets up the Docker web service and health check.
 - **Railway / Fly.io / Cloud Run:** deploy the Dockerfile; the container listens on `$PORT`.
 - Optionally set `REDIS_URL` to share the forecast and route cache across workers and instances.
+
+## Reliability on free hosting
+
+Free upstream APIs and shared hosting IPs fail in ways that are easy to miss:
+
+- **Weather quota on shared IPs.** Open-Meteo's free tier limits calls per IP. Render's free tier sends many apps through
+  a few shared egress IPs, and those often exhaust the daily quota. When that happens the API returns
+  `409 weather_required` with the exact forecast cells and dates it needs. The browser fetches them from Open-Meteo,
+  which allows cross-origin calls, using the visitor's own quota, and resends the request with the data attached.
+  Routing, ETAs, interpolation, risk and ranking still run on the server. Client-supplied forecasts are validated and
+  used for that request only. They are never cached, so one client can't affect another's results.
+- **Fail fast, never hang.** Connections time out after 5 s and reads after 20 s. Retries are capped and never sleep on a
+  provider's `Retry-After`. The browser aborts a plan after 90 s, and users can **Cancel** a running plan or start a
+  **New trip**.
+- **Geocoding** uses Photon, then Nominatim on the server. If both fail, the browser queries Open-Meteo's geocoder
+  directly. The quick-trip chips work without geocoding at all.
+- **Diagnostics:** `GET /api/health?deep=1` reports DNS, IPv4/IPv6 reachability and a live HTTP check for every
+  provider, as seen from the server. Outbound calls use IPv4 only (`HTTP_IPV4_ONLY`), because many hosts can't route IPv6.
 
 ## Assumptions and limitations
 
