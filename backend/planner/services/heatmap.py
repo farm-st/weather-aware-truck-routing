@@ -68,7 +68,9 @@ def _r(value: float | None, digits: int) -> float | None:
     return None if value is None else round(value, digits)
 
 
-def build_heatmap(paths: list[list[LatLon]], departure: datetime, load_lb: float, weather: WeatherService | None = None) -> dict:
+def build_heatmap(
+    paths: list[list[LatLon]], departure: datetime, load_lb: float, weather: WeatherService | None = None, supplied_weather: dict | None = None
+) -> dict:
     weather = weather or WeatherService()
     tracks = [RouteTrack(p, [0.0] * len(p)) for p in paths if len(p) >= 2]
     if not tracks:
@@ -77,7 +79,7 @@ def build_heatmap(paths: list[list[LatLon]], departure: datetime, load_lb: float
     step, cells = corridor_cells(tracks)
     first_hour = departure.replace(minute=0, second=0, microsecond=0)
     last_hour = first_hour + timedelta(hours=HEATMAP_HOURS)
-    series = weather.series_for(cells, first_hour, last_hour)
+    series = weather.series_for(cells, first_hour, last_hour, supplied=supplied_weather)
 
     wind, rain, snow, risk = [], [], [], []
     for cell in cells:

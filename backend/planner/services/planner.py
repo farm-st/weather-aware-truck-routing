@@ -101,7 +101,7 @@ def _warnings(ranked: list[EvaluatedRoute]) -> list[str]:
     return warnings
 
 
-def plan_trip(req: TripRequest, weather: WeatherService | None = None) -> dict:
+def plan_trip(req: TripRequest, weather: WeatherService | None = None, supplied_weather: dict | None = None) -> dict:
     weather = weather or WeatherService()
     options = plan_route_options(req.origin, req.destination)
 
@@ -110,7 +110,9 @@ def plan_trip(req: TripRequest, weather: WeatherService | None = None) -> dict:
     # One batched weather lookup for every checkpoint of every route.
     longest_s = max(opt.duration_s for opt in options)
     cells = [cp.cell for _, _, cps in sampled for cp in cps]
-    series = weather.series_for(cells, req.departure - timedelta(hours=1), req.departure + timedelta(seconds=longest_s, hours=2))
+    series = weather.series_for(
+        cells, req.departure - timedelta(hours=1), req.departure + timedelta(seconds=longest_s, hours=2), supplied=supplied_weather
+    )
 
     routes = []
     for rid, option, cps in sampled:

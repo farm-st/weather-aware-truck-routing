@@ -71,6 +71,8 @@ WHITENOISE_MAX_AGE = 3600
 WHITENOISE_IMMUTABLE_FILE_TEST = lambda path, url: url.startswith("/assets/")  # noqa: E731
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+# Client-fetched forecasts for a long corridor can be a few MB of JSON.
+DATA_UPLOAD_MAX_MEMORY_SIZE = 12 * 1024 * 1024
 
 # --- CORS (only needed when the frontend is hosted on a different origin) --
 CORS_ALLOWED_ORIGINS = env_list("CORS_ALLOWED_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173")

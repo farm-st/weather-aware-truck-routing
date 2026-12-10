@@ -7,6 +7,13 @@ re-querying the API for nearly identical points.
 
 Why per UTC day: different departure times need different hour windows;
 caching whole days keeps cache keys stable across requests.
+
+Client-supplied forecasts: Open-Meteo's free tier limits requests per IP, and
+shared hosting egress IPs often exhaust it. When that happens the service
+raises ``WeatherUnavailable`` listing the missing cells; the browser fetches
+those forecasts from Open-Meteo itself (its own quota) and resends them with
+the request. Supplied data is used for that request only and never written
+to the shared cache, so one client cannot poison another's results.
 """
 
 from __future__ import annotations
@@ -22,7 +29,7 @@ from django.conf import settings
 from django.core.cache import cache
 
 from .geo import LatLon
-from .http import UpstreamError, get_json
+from .http import RateLimitedError, UpstreamError, get_json
 
 logger = logging.getLogger(__name__)
 
@@ -43,6 +50,47 @@ FIELDS = tuple(VARIABLES.values())
 MAX_FORECAST_DAYS = 15
 BATCH_SIZE = 50
 CACHE_VERSION = "wx1"
+
+
+class WeatherUnavailable(Exception):
+    """The provider refused us (rate limit) and the client did not supply these cells."""
+
+    def __init__(self, cells: list[Cell], first_day: date, last_day: date):
+        super().__init__(f"Weather unavailable for {len(cells)} cells")
+        self.cells = cells
+        self.first_day = first_day
+        self.last_day = last_day
+
+    def as_request(self) -> dict:
+        """What the client must fetch: Open-Meteo parameters plus the cells."""
+        return {
+            "cells": [[lat, lon] for lat, lon in self.cells],
+            "start_date": self.first_day.isoformat(),
+            "end_date": self.last_day.isoformat(),
+            "hourly": list(VARIABLES),
+            "units": {"wind_speed_unit": "mph", "precipitation_unit": "inch", "temperature_unit": "fahrenheit", "timezone": "GMT"},
+        }
+
+
+def cell_key(cell: Cell) -> str:
+    return f"{cell[0]:.4f},{cell[1]:.4f}"
+
+
+def parse_supplied(payload: dict | None, first_day: date, last_day: date) -> dict[Cell, dict[str, list]]:
+    """Validate client-supplied forecasts; anything malformed is ignored (and re-requested)."""
+    if not payload or payload.get("start_date") != first_day.isoformat() or payload.get("end_date") != last_day.isoformat():
+        return {}
+    hours = ((last_day - first_day).days + 1) * 24
+    out: dict[Cell, dict[str, list]] = {}
+    for key, values in (payload.get("cells") or {}).items():
+        try:
+            lat, lon = (float(x) for x in key.split(","))
+            series = {name: values[name] for name in FIELDS}
+        except (ValueError, KeyError, TypeError, AttributeError):
+            continue
+        if all(isinstance(v, list) and len(v) == hours and all(x is None or isinstance(x, (int, float)) for x in v) for v in series.values()):
+            out[(round(lat, 4), round(lon, 4))] = series
+    return out
 
 
 def snap(point: LatLon, step: float) -> Cell:
@@ -176,8 +224,12 @@ class WeatherService:
     def _key(cell: Cell, day: date) -> str:
         return f"{CACHE_VERSION}:{cell[0]:.4f}:{cell[1]:.4f}:{day.isoformat()}"
 
-    def series_for(self, cells: Iterable[Cell], start: datetime, end: datetime) -> dict[Cell, HourlySeries]:
-        """Hourly series covering [start, end] (UTC) for every cell."""
+    def series_for(self, cells: Iterable[Cell], start: datetime, end: datetime, supplied: dict | None = None) -> dict[Cell, HourlySeries]:
+        """Hourly series covering [start, end] (UTC) for every cell.
+
+        Raises ``WeatherUnavailable`` when the provider rate-limits us and
+        ``supplied`` (client-fetched forecasts) does not cover the gap.
+        """
         cells = list(dict.fromkeys(cells))
         if not cells:
             return {}
@@ -192,8 +244,19 @@ class WeatherService:
         missing = [cell for cell in cells if any(keys[(cell, day)] not in cached for day in days)]
 
         if missing:
-            logger.info("Fetching weather for %d of %d cells (%s → %s)", len(missing), len(cells), days[0], days[-1])
-            fetched = self.client.fetch(missing, days[0], days[-1])
+            from_client = parse_supplied(supplied, days[0], days[-1])
+            for cell in [c for c in missing if c in from_client]:
+                for d_idx, day in enumerate(days):
+                    cached[keys[(cell, day)]] = {n: from_client[cell][n][d_idx * 24 : (d_idx + 1) * 24] for n in FIELDS}
+            missing = [c for c in missing if c not in from_client]
+
+        if missing:
+            logger.info("Fetching weather for %d of %d cells (%s -> %s)", len(missing), len(cells), days[0], days[-1])
+            try:
+                fetched = self.client.fetch(missing, days[0], days[-1])
+            except RateLimitedError as exc:
+                logger.warning("Weather provider rate limited (%s); asking client for %d cells", exc, len(missing))
+                raise WeatherUnavailable(missing, days[0], days[-1]) from exc
             to_store = {}
             for cell, values in fetched.items():
                 for d_idx, day in enumerate(days):

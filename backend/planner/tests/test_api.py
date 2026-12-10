@@ -109,3 +109,27 @@ def test_heatmap_returns_hourly_grid(stub_providers):
     assert len(data["cells"]) > 20
     assert all(len(row) == 49 for row in data["risk"])
     assert max(max(row) for row in data["risk"]) >= 3  # windy corridor + heavy load
+
+
+def test_plan_falls_back_to_client_supplied_weather(monkeypatch, stub_providers):
+    from planner.services.http import RateLimitedError
+
+    def rate_limited(self, cells, start, end):
+        raise RateLimitedError("api.open-meteo.com rate limit reached")
+
+    monkeypatch.setattr(OpenMeteoClient, "fetch", rate_limited)
+    client = APIClient()
+
+    first = client.post("/api/plan", plan_body(), format="json")
+    assert first.status_code == 409
+    req = first.json()["weather_request"]
+    hours = (datetime.fromisoformat(req["end_date"]) - datetime.fromisoformat(req["start_date"])).days * 24 + 24
+    weather = {
+        "start_date": req["start_date"],
+        "end_date": req["end_date"],
+        "cells": {f"{lat:.4f},{lon:.4f}": {name: [8.0 if name == "wind" else 0.0] * hours for name in FIELDS} for lat, lon in req["cells"]},
+    }
+
+    second = client.post("/api/plan", plan_body(weather=weather), format="json")
+    assert second.status_code == 200
+    assert {r["id"] for r in second.json()["routes"]} == {"A", "B", "C"}

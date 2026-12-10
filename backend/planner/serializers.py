@@ -32,6 +32,7 @@ class PlanRequestSerializer(serializers.Serializer):
     departure = serializers.DateTimeField()
     load_weight_lb = serializers.FloatField(min_value=0, max_value=MAX_LOAD_LB)
     interval_miles = serializers.ChoiceField(choices=ALLOWED_INTERVALS_MI, default=25)
+    weather = serializers.JSONField(required=False, help_text="Client-fetched forecasts (see WeatherUnavailable).")
 
     def validate_departure(self, value: datetime) -> datetime:
         return validate_departure_window(value)
@@ -52,6 +53,7 @@ class HeatmapRequestSerializer(serializers.Serializer):
     )
     departure = serializers.DateTimeField()
     load_weight_lb = serializers.FloatField(min_value=0, max_value=MAX_LOAD_LB)
+    weather = serializers.JSONField(required=False, help_text="Client-fetched forecasts (see WeatherUnavailable).")
 
     def validate_departure(self, value: datetime) -> datetime:
         return validate_departure_window(value)

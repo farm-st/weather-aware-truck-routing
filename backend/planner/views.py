@@ -11,6 +11,7 @@ from .services.geocoding import search_places
 from .services.heatmap import build_heatmap
 from .services.http import RateLimitedError, UpstreamError
 from .services.planner import TripRequest, plan_trip
+from .services.weather import WeatherUnavailable
 
 logger = logging.getLogger(__name__)
 
@@ -20,6 +21,14 @@ def upstream_error(exc: UpstreamError) -> Response:
     if isinstance(exc, RateLimitedError):
         return Response({"detail": f"A data provider is temporarily rate limiting this server ({exc}). Please retry in a minute."}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
     return Response({"detail": str(exc)}, status=status.HTTP_502_BAD_GATEWAY)
+
+
+def weather_required(exc: WeatherUnavailable) -> Response:
+    """409: the client should fetch these forecasts itself and resend them as `weather`."""
+    return Response(
+        {"code": "weather_required", "detail": "Weather provider rate-limited this server; client-side fetch required.", "weather_request": exc.as_request()},
+        status=status.HTTP_409_CONFLICT,
+    )
 
 
 @api_view(["GET"])
@@ -56,7 +65,9 @@ def plan(request: Request) -> Response:
         interval_mi=int(data["interval_miles"]),
     )
     try:
-        return Response(plan_trip(trip))
+        return Response(plan_trip(trip, supplied_weather=data.get("weather")))
+    except WeatherUnavailable as exc:
+        return weather_required(exc)
     except UpstreamError as exc:
         return upstream_error(exc)
 
@@ -68,6 +79,8 @@ def heatmap(request: Request) -> Response:
     data = serializer.validated_data
     paths = [[(lat, lon) for lon, lat in path] for path in data["paths"]]
     try:
-        return Response(build_heatmap(paths, data["departure"], data["load_weight_lb"]))
+        return Response(build_heatmap(paths, data["departure"], data["load_weight_lb"], supplied_weather=data.get("weather")))
+    except WeatherUnavailable as exc:
+        return weather_required(exc)
     except UpstreamError as exc:
         return upstream_error(exc)
