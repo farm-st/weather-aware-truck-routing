@@ -238,6 +238,19 @@ export function MapView({ plan, selectedRouteId, onSelectRoute, heatmap, heatmap
     map.fitBounds(bounds as LngLatBoundsLike, { padding: { top: 70, bottom: bottom + 40, left: insetLeft + 50, right: 70 }, duration: 1100, maxZoom: 10 });
   }, [plan, ready, insetLeft]);
 
+  // Back to the overview when results are cleared.
+  const hadPlan = useRef(false);
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !ready) return;
+    if (plan) hadPlan.current = true;
+    else if (hadPlan.current) {
+      hadPlan.current = false;
+      popup.remove();
+      map.easeTo({ center: [-98.5, 39.5], zoom: 3.6, duration: 900 });
+    }
+  }, [plan, ready, popup]);
+
   // --- HTML markers (once per plan) ---------------------------------------
   useEffect(() => {
     const map = mapRef.current;

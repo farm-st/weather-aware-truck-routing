@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import {
-  Box, Button, Chip, InputAdornment, Stack, TextField, ToggleButton, ToggleButtonGroup, Tooltip, Typography,
+  Box, Button, Chip, CircularProgress, InputAdornment, Stack, TextField, ToggleButton, ToggleButtonGroup, Tooltip, Typography,
 } from '@mui/material';
 import TripOriginIcon from '@mui/icons-material/TripOrigin';
 import FlagIcon from '@mui/icons-material/Flag';
 import SwapVertIcon from '@mui/icons-material/SwapVert';
 import RouteIcon from '@mui/icons-material/Route';
 import BoltRoundedIcon from '@mui/icons-material/BoltRounded';
+import CloseRoundedIcon from '@mui/icons-material/CloseRounded';
 import { motion } from 'motion/react';
 import { BRAND } from '../theme';
 import type { Place, PlanRequest } from '../api/types';
@@ -37,9 +38,10 @@ const MAX_DAYS_AHEAD = 5;
 interface Props {
   loading: boolean;
   onSubmit: (request: PlanRequest) => void;
+  onCancel: () => void;
 }
 
-export function TripForm({ loading, onSubmit }: Props) {
+export function TripForm({ loading, onSubmit, onCancel }: Props) {
   const [origin, setOrigin] = useState<Place | null>(EXAMPLES[0].origin);
   const [destination, setDestination] = useState<Place | null>(EXAMPLES[0].destination);
   const [departure, setDeparture] = useState(() => toLocalInputValue(nextQuarterHour()));
@@ -152,13 +154,14 @@ export function TripForm({ loading, onSubmit }: Props) {
           </ToggleButtonGroup>
         </Stack>
 
-        <motion.div whileHover={loading ? undefined : { scale: 1.015 }} whileTap={loading ? undefined : { scale: 0.98 }}>
+        <Stack direction="row" spacing={1}>
+        <motion.div style={{ flex: 1 }} whileHover={loading ? undefined : { scale: 1.015 }} whileTap={loading ? undefined : { scale: 0.98 }}>
           <Button
             type="submit"
             variant="contained"
             size="large"
             fullWidth
-            startIcon={<RouteIcon />}
+            startIcon={loading ? <CircularProgress size={18} sx={{ color: 'rgba(255,255,255,0.85)' }} /> : <RouteIcon />}
             disabled={loading}
             sx={{
               py: 1.25, fontSize: 15, background: BRAND.gradient, boxShadow: BRAND.glow,
@@ -169,6 +172,21 @@ export function TripForm({ loading, onSubmit }: Props) {
             {loading ? 'Planning routes…' : 'Find safest route'}
           </Button>
         </motion.div>
+        {loading && (
+          <motion.div initial={{ opacity: 0, width: 0 }} animate={{ opacity: 1, width: 'auto' }}>
+            <Button
+              variant="outlined"
+              size="large"
+              color="inherit"
+              onClick={onCancel}
+              startIcon={<CloseRoundedIcon />}
+              sx={{ py: 1.25, height: '100%', bgcolor: '#fff', borderColor: 'divider', color: 'text.secondary' }}
+            >
+              Cancel
+            </Button>
+          </motion.div>
+        )}
+        </Stack>
 
         <Stack direction="row" spacing={0.75} useFlexGap sx={{ alignItems: 'center', flexWrap: 'wrap' }}>
           <BoltRoundedIcon sx={{ fontSize: 16, color: 'secondary.main' }} />

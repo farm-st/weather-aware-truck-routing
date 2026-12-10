@@ -1,9 +1,10 @@
 import { useCallback, useMemo, useState } from 'react';
-import { Alert, Box, IconButton, LinearProgress, Stack, Tooltip, Typography, useMediaQuery } from '@mui/material';
+import { Alert, Box, Button, IconButton, LinearProgress, Stack, Tooltip, Typography, useMediaQuery } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import LocalShippingRoundedIcon from '@mui/icons-material/LocalShippingRounded';
 import ChevronLeftRoundedIcon from '@mui/icons-material/ChevronLeftRounded';
+import RestartAltRoundedIcon from '@mui/icons-material/RestartAltRounded';
 import type { Checkpoint, PlanRequest } from './api/types';
 import { BasemapSwitcher } from './components/BasemapSwitcher';
 import { CheckpointList } from './components/CheckpointList';
@@ -59,7 +60,8 @@ function Brand() {
 export default function App() {
   const theme = useTheme();
   const desktop = useMediaQuery(theme.breakpoints.up('md'));
-  const { plan, heatmap, submit } = useTripPlanner();
+  const { plan, heatmap, submit, cancel, reset } = useTripPlanner();
+  const [lastRequest, setLastRequest] = useState<PlanRequest | null>(null);
   const [selectedRouteId, setSelectedRouteId] = useState<string | null>(null);
   const [hour, setHour] = useState(0);
   const [playing, setPlaying] = useState(false);
@@ -74,11 +76,20 @@ export default function App() {
       setPlaying(false);
       setHour(0);
       setFocus(null);
+      setLastRequest(request);
       const result = await submit(request);
       if (result) setSelectedRouteId(result.recommendation.route_id);
     },
     [submit],
   );
+
+  const startOver = useCallback(() => {
+    reset();
+    setPlaying(false);
+    setHour(0);
+    setFocus(null);
+    setSelectedRouteId(null);
+  }, [reset]);
 
   const data = plan.data;
   const selectedRoute = data?.routes.find((r) => r.id === selectedRouteId) ?? null;
@@ -97,12 +108,17 @@ export default function App() {
   const panelContent = (
     <Stack spacing={2.25} sx={{ p: 2.25 }}>
       <Brand />
-      <TripForm loading={plan.loading} onSubmit={handleSubmit} />
+      <TripForm loading={plan.loading} onSubmit={handleSubmit} onCancel={cancel} />
 
       <AnimatePresence mode="wait" initial={false}>
         {plan.error && (
           <motion.div key="error" initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}>
-            <Alert severity="error">{plan.error}</Alert>
+            <Alert
+              severity="error"
+              action={lastRequest && <Button color="inherit" size="small" onClick={() => handleSubmit(lastRequest)}>Retry</Button>}
+            >
+              {plan.error}
+            </Alert>
           </motion.div>
         )}
       </AnimatePresence>
@@ -121,6 +137,19 @@ export default function App() {
           style={{ pointerEvents: plan.loading ? 'none' : 'auto' }}
         >
           <Stack spacing={2}>
+            <Stack direction="row" spacing={1} sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
+              <Box sx={{ minWidth: 0 }}>
+                <Typography variant="overline" sx={{ color: 'text.secondary', display: 'block', lineHeight: 1.4 }}>Trip results</Typography>
+                <Typography variant="body2" noWrap sx={{ fontWeight: 700 }} title={`${data.request.origin.label} → ${data.request.destination.label}`}>
+                  {data.request.origin.label.split(',')[0]} → {data.request.destination.label.split(',')[0]} · {data.request.load_weight_lb.toLocaleString()} lb
+                </Typography>
+              </Box>
+              <Tooltip title="Clear results and start over">
+                <Button size="small" variant="outlined" color="inherit" startIcon={<RestartAltRoundedIcon />} onClick={startOver} sx={{ flexShrink: 0, bgcolor: '#fff', borderColor: 'divider', color: 'text.secondary' }}>
+                  New trip
+                </Button>
+              </Tooltip>
+            </Stack>
             <RecommendationCard plan={data} />
             <Box>
               <Typography variant="overline" sx={{ color: 'text.secondary', display: 'block', mb: 0.75 }}>Compare routes</Typography>
