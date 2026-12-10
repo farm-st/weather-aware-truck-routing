@@ -1,0 +1,67 @@
+import logging
+
+from rest_framework import status
+from rest_framework.decorators import api_view
+from rest_framework.request import Request
+from rest_framework.response import Response
+
+from .serializers import HeatmapRequestSerializer, PlanRequestSerializer
+from .services.geocoding import search_places
+from .services.heatmap import build_heatmap
+from .services.http import UpstreamError
+from .services.planner import TripRequest, plan_trip
+
+logger = logging.getLogger(__name__)
+
+
+def upstream_error(exc: UpstreamError) -> Response:
+    logger.warning("Upstream failure: %s", exc)
+    return Response({"detail": str(exc)}, status=status.HTTP_502_BAD_GATEWAY)
+
+
+@api_view(["GET"])
+def health(_request: Request) -> Response:
+    return Response({"status": "ok"})
+
+
+@api_view(["GET"])
+def geocode(request: Request) -> Response:
+    query = request.query_params.get("q", "").strip()
+    if len(query) < 2:
+        return Response({"results": []})
+    try:
+        return Response({"results": search_places(query[:200])})
+    except UpstreamError as exc:
+        return upstream_error(exc)
+
+
+@api_view(["POST"])
+def plan(request: Request) -> Response:
+    serializer = PlanRequestSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    data = serializer.validated_data
+    trip = TripRequest(
+        origin=(data["origin"]["lat"], data["origin"]["lon"]),
+        destination=(data["destination"]["lat"], data["destination"]["lon"]),
+        origin_label=data["origin"]["label"],
+        destination_label=data["destination"]["label"],
+        departure=data["departure"],
+        load_lb=data["load_weight_lb"],
+        interval_mi=int(data["interval_miles"]),
+    )
+    try:
+        return Response(plan_trip(trip))
+    except UpstreamError as exc:
+        return upstream_error(exc)
+
+
+@api_view(["POST"])
+def heatmap(request: Request) -> Response:
+    serializer = HeatmapRequestSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    data = serializer.validated_data
+    paths = [[(lat, lon) for lon, lat in path] for path in data["paths"]]
+    try:
+        return Response(build_heatmap(paths, data["departure"], data["load_weight_lb"]))
+    except UpstreamError as exc:
+        return upstream_error(exc)
