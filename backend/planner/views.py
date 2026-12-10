@@ -6,6 +6,7 @@ from rest_framework.request import Request
 from rest_framework.response import Response
 
 from .serializers import HeatmapRequestSerializer, PlanRequestSerializer
+from .services.diagnostics import probe_upstreams
 from .services.geocoding import search_places
 from .services.heatmap import build_heatmap
 from .services.http import UpstreamError
@@ -20,7 +21,10 @@ def upstream_error(exc: UpstreamError) -> Response:
 
 
 @api_view(["GET"])
-def health(_request: Request) -> Response:
+def health(request: Request) -> Response:
+    """Liveness check; `?deep=1` also probes connectivity to every upstream provider."""
+    if request.query_params.get("deep") == "1":
+        return Response({"status": "ok", "upstreams": probe_upstreams()})
     return Response({"status": "ok"})
 
 
